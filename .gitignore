@@ -1,0 +1,16 @@
+# Entornos virtuales (¡Lo más importante!)
+venv/
+env/
+.venv/
+
+# Archivos cacheados y compilados de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Archivos de entorno (Aquí irán tus contraseñas de la Base de Datos después)
+.env
+
+# Archivos de datos generados (Es mejor que quien clone el repo corra tu script para generarlos)
+*.csv
+*.xlsx
