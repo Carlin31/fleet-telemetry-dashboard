@@ -14,7 +14,7 @@ async def lifespan(app: FastAPI):
     pool.close()
 
 
-app = FastAPI(title="flota-monitor", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="fleet-telemetry-dashboard", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

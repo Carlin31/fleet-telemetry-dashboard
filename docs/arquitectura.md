@@ -9,6 +9,7 @@
 | `api`       | `api/` (FastAPI)             | 8000   | Recibe posiciones, genera alertas de velocidad, sirve datos    |
 | `simulador` | `simulador/`                 | —      | 1000 unidades virtuales que recorren rutas OSRM y reportan     |
 | `web`       | nginx + `web/index.html`     | 8088   | Mapa Leaflet con posiciones y alertas                          |
+| `mantenimiento` | `ops/scripts/mantenimiento.sh` | —  | Crea y borra las particiones diarias de `posiciones`           |
 
 ## Simulador
 
@@ -33,7 +34,7 @@
 ## Modelo de datos
 
 - `unidades (id, clave, descripcion, activa)`
-- `posiciones (id, unidad_id, ts, geom Point 4326, velocidad_kmh, rumbo)`: histórico, con índices por `(unidad_id, ts)` y GIST en `geom`
+- `posiciones (id, unidad_id, ts, geom Point 4326, velocidad_kmh, rumbo)`: histórico, una partición por día (hora de México), con índice por `(unidad_id, ts)`
 - `posicion_actual (unidad_id PK, ts, geom, velocidad_kmh, rumbo)`: última posición por unidad
 - `alertas (id, unidad_id, ts, tipo, detalle, geom, atendida)`
 - `geocercas (id, nombre, tipo base|restringida, geom Polygon 4326)`: vacía por defecto
@@ -54,6 +55,13 @@
 - **`posicion_actual` separada del histórico:** con ~17 M posiciones al día, buscar la última de cada unidad en `posiciones` cada 5 s sería cada vez más lento.
 - **Alertas de geocerca en la base (trigger) y de velocidad en la API:** la geocerca depende de la posición anterior, que ya está en la base. El límite de velocidad es configuración de la API.
 
+- **Particiones diarias en lugar de `DELETE`:** borrar un día es un `DROP TABLE`, que tarda milisegundos y devuelve el espacio. Un `DELETE` de millones de filas es lento y no reduce el archivo.
+- **Sin partición `DEFAULT`:** si recibiera filas, impediría crear después la partición de ese día. A cambio, la API descarta las posiciones fuera del periodo que se conserva y dice cuántas fueron (`fuera_de_ventana`).
+- **Sin índice GIST en el histórico:** ninguna consulta lo necesitaba; las búsquedas por ubicación usan `posicion_actual`. Quitarlo baja los índices de ~114 a ~81 bytes por fila.
+- **Mantenimiento como servicio y no por cron:** funciona igual en Windows, WSL y Linux, y arranca con el resto.
+
 ## Pendientes conocidos
 
-- **Crecimiento de `posiciones`:** ~17 M filas al día con la configuración por defecto. Conviene particionar por día y borrar las particiones viejas, o subir `intervalo_segundos`.
+- **`/salud` no revisa la base:** responde `ok` aunque PostgreSQL esté caído.
+- **La API no pide autenticación.**
+- **Las pruebas usan una conexión falsa:** falta probar contra PostGIS real.

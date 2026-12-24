@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class UnidadIn(BaseModel):
@@ -23,7 +23,7 @@ class PosicionIn(BaseModel):
     lon: float = Field(ge=-180, le=180)
     velocidad_kmh: float | None = Field(default=None, ge=0)
     rumbo: float | None = Field(default=None, ge=0, lt=360)
-    ts: datetime | None = None  # si falta, la base usa now()
+    ts: AwareDatetime | None = None  # con zona horaria; si falta, la base usa now()
 
 
 class PosicionCreada(BaseModel):
@@ -40,6 +40,7 @@ class LoteResultado(BaseModel):
     insertadas: int
     excesos_velocidad: int
     desconocidas: list[str]  # claves que no existen o están inactivas
+    fuera_de_ventana: int  # más viejas que la retención o con fecha futura
 
 
 class UltimaPosicion(BaseModel):

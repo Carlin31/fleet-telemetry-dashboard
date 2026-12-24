@@ -1,6 +1,8 @@
-# flota-monitor
+# fleet-telemetry-dashboard
 
 Monitoreo de una flota de 1000 unidades en todo México. Las unidades simuladas recorren rutas reales entre ciudades, calculadas con OSRM, y reportan su posición en lotes a una API. La API las guarda en PostGIS y genera alertas de velocidad. Un mapa Leaflet las muestra.
+
+![Mapa con 1,000 unidades simuladas en movimiento](docs/capturas/mapa.png)
 
 ```
 simulador ──► api (FastAPI) ──► db (PostgreSQL + PostGIS)
@@ -72,7 +74,9 @@ make up-osrm-local
 
 ## Volumen de datos
 
-Con 1000 unidades cada 5 s entran unas 200 posiciones por segundo, es decir unos 17 millones de filas al día. Para bajarlo, sube `intervalo_segundos` en el simulador o borra el histórico viejo de `posiciones` con un trabajo periódico.
+Con 1000 unidades cada 5 s entran unas 200 posiciones por segundo, es decir unos 17 millones de filas al día. Eso son unos 3 GB por cada 24 horas encendido.
+
+La tabla `posiciones` se divide en una partición por día. El servicio `mantenimiento` crea las siguientes y borra las que pasan de `RETENCION_DIAS` (3 por defecto, en `.env`), así que el histórico se mantiene por debajo de unos 13 GB aunque la flota reporte sin parar. El origen de este cambio está en [este incidente](docs/incidentes/2026-12-24_crecimiento-sin-limite.md).
 
 ## Estructura
 

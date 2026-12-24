@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -15,6 +15,17 @@ from app.schemas import (
 router = APIRouter(prefix="/posiciones", tags=["posiciones"])
 
 VELOCIDAD_MAXIMA = float(os.getenv("VELOCIDAD_MAXIMA", "80"))
+RETENCION = timedelta(days=int(os.getenv("RETENCION_DIAS", "3")))
+ADELANTO_MAXIMO = timedelta(hours=1)  # tolerancia para equipos con el reloj adelantado
+
+
+def _en_ventana(p: PosicionIn) -> bool:
+    """Solo hay particiones para los días que se conservan. Sin este filtro, un equipo
+    con la fecha mal puesta haría fallar el INSERT del lote completo."""
+    if p.ts is None:
+        return True
+    ahora = datetime.now(timezone.utc)
+    return ahora - RETENCION <= p.ts <= ahora + ADELANTO_MAXIMO
 
 
 def _es_exceso(p: PosicionIn) -> bool:
@@ -45,6 +56,8 @@ def _alerta_velocidad(conn, unidad_id: int, ts: datetime | None, p: PosicionIn):
 
 @router.post("", response_model=PosicionCreada, status_code=201)
 def registrar(p: PosicionIn, conn=Depends(get_conn)):
+    if not _en_ventana(p):
+        raise HTTPException(422, "Fecha fuera del periodo que se conserva")
     unidad = conn.execute(
         "SELECT id FROM unidades WHERE clave = %s AND activa", (p.clave,)
     ).fetchone()
@@ -75,7 +88,8 @@ def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
             "SELECT id, clave FROM unidades WHERE clave = ANY(%s) AND activa", (claves,)
         ).fetchall()
     }
-    validas = [p for p in lote.posiciones if p.clave in ids]
+    conocidas = [p for p in lote.posiciones if p.clave in ids]
+    validas = [p for p in conocidas if _en_ventana(p)]
 
     if validas:
         conn.execute(
@@ -101,6 +115,7 @@ def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
         "insertadas": len(validas),
         "excesos_velocidad": len(excesos),
         "desconocidas": [c for c in claves if c not in ids],
+        "fuera_de_ventana": len(conocidas) - len(validas),
     }
 
 

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Corre dentro del servicio `mantenimiento`: revisa las particiones cada hora.
+# Si la base no responde o la tabla está ocupada, lo registra y reintenta en 10 s.
+set -uo pipefail
+trap 'exit 0' TERM INT
+
+while true; do
+  if cambios=$(psql -v ON_ERROR_STOP=1 -qAt -F ' ' \
+      -c "SET lock_timeout = '5s'" \
+      -c "SELECT * FROM mantener_particiones(${RETENCION_DIAS:-3})" 2>&1); then
+    espera=3600
+    [ -n "$cambios" ] && echo "$(date '+%F %T') particiones:"$'\n'"$cambios"
+  else
+    espera=10
+    echo "$(date '+%F %T') ERROR: $cambios" >&2
+  fi
+  sleep "$espera" &
+  wait $!
+done

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 AHORA = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
@@ -62,10 +62,27 @@ def test_lote_inserta_validas_y_reporta_desconocidas(client, conn):
         _pos("UNI-0001"), _pos("UNI-0002"), _pos("UNI-9999"),
     ]})
     assert r.status_code == 201
-    assert r.json() == {"insertadas": 2, "excesos_velocidad": 0, "desconocidas": ["UNI-9999"]}
+    assert r.json() == {"insertadas": 2, "excesos_velocidad": 0, "desconocidas": ["UNI-9999"],
+                        "fuera_de_ventana": 0}
     inserts = [p for sql, p in conn.ejecutado if "INSERT INTO posiciones" in sql]
     assert len(inserts) == 1            # un solo INSERT para todo el lote
     assert inserts[0][0] == [1, 2]      # ids de unidad en orden
+
+
+def test_lote_descarta_fechas_fuera_de_ventana(client, conn):
+    conn.respuestas = [[{"id": 1, "clave": "UNI-0001"}]]
+    ahora = datetime.now(timezone.utc)
+    fechas = [ahora, ahora - timedelta(days=30), ahora + timedelta(days=2)]
+    r = client.post("/posiciones/lote", json={"posiciones": [
+        _pos("UNI-0001") | {"ts": f.isoformat()} for f in fechas
+    ]})
+    assert r.status_code == 201
+    assert (r.json()["insertadas"], r.json()["fuera_de_ventana"]) == (1, 2)
+
+
+def test_posicion_antigua_se_rechaza(client):
+    r = client.post("/posiciones", json=_pos("UNI-0001") | {"ts": "2020-01-01T00:00:00Z"})
+    assert r.status_code == 422
 
 
 def test_lote_exceso_genera_alerta(client, conn):
