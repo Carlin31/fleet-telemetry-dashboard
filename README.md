@@ -47,7 +47,7 @@ Al arrancar, el simulador obtiene las rutas, da de alta las unidades `UNI-0001` 
 El simulador pide las rutas al servidor OSRM público de FOSSGIS (`routing.openstreetmap.de`), así que no hace falta instalar ni procesar el mapa en tu equipo. Solo lo usa **al arrancar**:
 
 - **Primer arranque:** unas 300 rutas a 1 petición por segundo, que es el límite del servidor. Tarda unos **5–6 min**. Sigue el avance con `make logs`.
-- **Siguientes arranques:** las rutas salen de `simulador/cache/rutas.json` y no se hace ninguna petición. Si cambias ciudades o `distancia_maxima_km`, solo se piden las rutas nuevas.
+- **Siguientes arranques:** las rutas salen del volumen `rutas` y no se hace ninguna petición. Si cambias ciudades o `distancia_maxima_km`, solo se piden las rutas nuevas.
 - **Si el servidor no responde:** el simulador reintenta. Si se interrumpe a medias, lo ya descargado queda guardado.
 
 Es un servicio gratuito y sin garantía de disponibilidad. Úsalo para desarrollo y pruebas, no en producción.
@@ -71,7 +71,7 @@ make up-osrm-local
 | `make logs`   | Sigue los logs                            |
 | `make backup` | Respaldo de la base en `respaldos/`       |
 | `make test`   | Corre las pruebas de la API               |
-| `make vigilar`| Revisa API, base, disco y unidades        |
+| `make vigilar`| Revisa API, base, mapa, disco y unidades  |
 
 ## Volumen de datos
 

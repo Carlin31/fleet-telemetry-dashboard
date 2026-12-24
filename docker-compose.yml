@@ -9,7 +9,7 @@ services:
       TZ: America/Mexico_City
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # solo se lee al crear la base
     ports:
       - "127.0.0.1:${DB_PORT:-5433}:5432"
     healthcheck:
@@ -20,7 +20,7 @@ services:
 
   # Crea la partición de cada día y borra las que pasan de RETENCION_DIAS.
   mantenimiento:
-    image: postgis/postgis:16-3.4
+    build: ./ops
     restart: unless-stopped
     environment:
       PGHOST: db
@@ -29,9 +29,6 @@ services:
       PGDATABASE: ${POSTGRES_DB}
       RETENCION_DIAS: ${RETENCION_DIAS:-3}
       TZ: America/Mexico_City
-    volumes:
-      - ./ops/scripts/mantenimiento.sh:/mantenimiento.sh:ro
-    command: ["bash", "/mantenimiento.sh"]
     depends_on:
       db:
         condition: service_healthy
@@ -78,18 +75,17 @@ services:
       OSRM_PAUSA_S: ${OSRM_PAUSA_S:-1.1}
       CACHE_RUTAS: /srv/cache/rutas.json
     volumes:
-      - ./simulador/cache:/srv/cache   # rutas ya calculadas; borrar rutas.json para recalcular
+      - rutas:/srv/cache   # rutas ya calculadas, para no volver a pedirlas a OSRM
     depends_on:
       api:
         condition: service_healthy
 
   web:
-    image: nginx:1.27-alpine
+    build: ./web
     restart: unless-stopped
-    volumes:
-      - ./web:/usr/share/nginx/html:ro
     ports:
       - "${WEB_PORT:-8088}:80"
 
 volumes:
   pgdata:
+  rutas:

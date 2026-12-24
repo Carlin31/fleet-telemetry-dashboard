@@ -15,7 +15,7 @@
 
 - Toma la lista de ciudades de `config.yaml` y forma pares a no más de `distancia_maxima_km` en línea recta.
 - A cada unidad le asigna un par al azar. Obtiene una ruta por par, no una por unidad, y las unidades que comparten par comparten la ruta.
-- Las rutas salen de `simulador/cache/rutas.json`. Las que faltan se piden a OSRM (`OSRM_URL`) una a la vez, con `OSRM_PAUSA_S` de separación (1.1 s para el servidor público, que permite 1 petición/s), y se guardan en la caché.
+- Las rutas salen de la caché (`rutas.json`, en el volumen `rutas`). Las que faltan se piden a OSRM (`OSRM_URL`) una a la vez, con `OSRM_PAUSA_S` de separación (1.1 s para el servidor público, que permite 1 petición/s), y se guardan en la caché.
 - Antes de guardar cada ruta se descartan los puntos a menos de 50 m del anterior. En CDMX–Guadalajara eso quita ~26 % de los puntos y la distancia cambia menos de 1 km.
 - Cada unidad empieza en un punto al azar de su ruta y va y viene entre las dos ciudades.
 - Al arrancar registra la flota con `POST /unidades/lote`. Las claves que ya existen se ignoran.
@@ -44,7 +44,7 @@
 
 - **Arranque en el servidor:** `ops/systemd/flota-monitor.service`
 - **Respaldo diario:** `ops/scripts/respaldo_db.sh` vía cron, retención de 14 días
-- **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Revisa disco, API, base, tamaño del histórico y unidades sin reportar. Reinicia la API solo si es ella la que falla, y avisa cuando aparece un problema y cuando se resuelve.
+- **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Revisa disco, API, base, mapa, tamaño y particiones del histórico, y unidades sin reportar. Reinicia la API solo si es ella la que falla, y avisa cuando aparece un problema y cuando se resuelve.
 - **Incidentes:** un archivo por incidente en `docs/incidentes/`, usando la plantilla
 
 ## Decisiones
@@ -59,6 +59,8 @@
 - **Sin partición `DEFAULT`:** si recibiera filas, impediría crear después la partición de ese día. A cambio, la API descarta las posiciones fuera del periodo que se conserva y dice cuántas fueron (`fuera_de_ventana`).
 - **Sin índice GIST en el histórico:** ninguna consulta lo necesitaba; las búsquedas por ubicación usan `posicion_actual`. Quitarlo baja los índices de ~114 a ~81 bytes por fila.
 - **Mantenimiento como servicio y no por cron:** funciona igual en Windows, WSL y Linux, y arranca con el resto.
+
+- **Archivos dentro de las imágenes y no montados desde la carpeta:** en Docker Desktop con WSL, los contenedores pueden arrancar antes que la distribución donde está el proyecto y encontrar vacías las carpetas montadas. Ver [el incidente](incidentes/2026-12-24_mapa-vacio-tras-reinicio.md). A cambio, un cambio en `web/` necesita `make up` para verse.
 
 ## Pendientes conocidos
 
