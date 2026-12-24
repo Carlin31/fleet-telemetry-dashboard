@@ -71,6 +71,7 @@ make up-osrm-local
 | `make logs`   | Sigue los logs                            |
 | `make backup` | Respaldo de la base en `respaldos/`       |
 | `make test`   | Corre las pruebas de la API               |
+| `make vigilar`| Revisa API, base, disco y unidades        |
 
 ## Volumen de datos
 

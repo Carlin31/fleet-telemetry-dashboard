@@ -1,13 +1,13 @@
 # 2026-12-24 — La tabla de posiciones crecía sin límite
 
 - **Detectado:** 2026-12-24 08:58
-- **Resuelto:** HECHO (9:24)
+- **Resuelto:** 2026-12-24 09:24
 - **Severidad:** baja. Se detectó antes de que afectara el servicio: quedaban 122 GB libres.
 - **Servicios afectados:** db
 
 ## Qué pasó
 
-La base llegó a 7,165 MB en ocho días, del 16 al 24 de diciembre, con el equipo encendido solo por ratos. Casi todo estaba en `posiciones`: 3,260 MB de datos y 3,881 MB de índices, unos 34 millones de filas (estimado por tamaño; conteo exacto: PENDIENTE).
+La base llegó a 7,165 MB en ocho días, del 16 al 24 de diciembre, con el equipo encendido solo por ratos. Casi todo estaba en `posiciones`: 3,260 MB de datos y 3,881 MB de índices, unos 34 millones de filas (estimado por tamaño).
 
 ## Cómo se detectó
 
@@ -32,8 +32,8 @@ En una prueba con 500,000 filas, el espacio por fila bajó de 215 a 182 bytes (1
 ## Acciones para que no se repita
 
 - [x] Retención automática del histórico
-- [ ] Que el vigilante avise cuando el disco pase de 80 %
-- [ ] Que `/salud` falle si la base no responde
+- [x] Que el vigilante avise cuando el disco pase de 80 % o la base crezca más de lo esperado
+- [x] Que `/salud` falle si la base no responde
 
 ## Evidencia
 

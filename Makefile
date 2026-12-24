@@ -1,6 +1,6 @@
 COMPOSE = docker compose
 
-.PHONY: up up-osrm-local down logs backup test osrm
+.PHONY: up up-osrm-local down logs backup test vigilar osrm
 
 up:
 	$(COMPOSE) up -d --build
@@ -20,6 +20,9 @@ backup:
 
 test:
 	$(COMPOSE) run --rm --no-deps api pytest -q
+
+vigilar:
+	bash ops/scripts/vigilante.sh
 
 osrm:
 	bash osrm/preparar_osrm.sh

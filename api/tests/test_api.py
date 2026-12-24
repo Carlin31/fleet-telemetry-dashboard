@@ -3,10 +3,16 @@ from datetime import datetime, timedelta, timezone
 AHORA = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
 
-def test_salud(client):
+def test_salud(client, monkeypatch):
+    monkeypatch.setattr("app.main.base_disponible", lambda: True)
     r = client.get("/salud")
     assert r.status_code == 200
     assert r.json() == {"estado": "ok"}
+
+
+def test_salud_falla_sin_base(client, monkeypatch):
+    monkeypatch.setattr("app.main.base_disponible", lambda: False)
+    assert client.get("/salud").status_code == 503
 
 
 def test_posicion_latitud_invalida(client):

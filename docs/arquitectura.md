@@ -44,7 +44,7 @@
 
 - **Arranque en el servidor:** `ops/systemd/flota-monitor.service`
 - **Respaldo diario:** `ops/scripts/respaldo_db.sh` vía cron, retención de 14 días
-- **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Reinicia la API si no responde y registra cuántas unidades dejaron de reportar.
+- **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Revisa disco, API, base, tamaño del histórico y unidades sin reportar. Reinicia la API solo si es ella la que falla, y avisa cuando aparece un problema y cuando se resuelve.
 - **Incidentes:** un archivo por incidente en `docs/incidentes/`, usando la plantilla
 
 ## Decisiones
@@ -62,6 +62,5 @@
 
 ## Pendientes conocidos
 
-- **`/salud` no revisa la base:** responde `ok` aunque PostgreSQL esté caído.
 - **La API no pide autenticación.**
 - **Las pruebas usan una conexión falsa:** falta probar contra PostGIS real.

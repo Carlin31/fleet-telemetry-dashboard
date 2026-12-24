@@ -1,41 +1,76 @@
 #!/usr/bin/env bash
-# Revisa que la API responda y que las unidades sigan reportando.
-# Si la API no responde, reinicia el servicio y deja constancia en el log.
+# Revisa la API, la base, el espacio en disco y que las unidades sigan reportando.
+# Escribe en el log (y avisa a AVISO_URL, si existe) solo cuando cambia la situación:
+# al aparecer un problema y al recuperarse. Termina con 0 si todo está bien, 1 si no.
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
-API_URL="${API_URL:-http://localhost:8000}"
-MAX_MINUTOS_SIN_REPORTE="${MAX_MINUTOS_SIN_REPORTE:-10}"
-LOG="${LOG:-$RAIZ/ops/vigilante.log}"
-
-registrar() { echo "$(date '+%F %T') $*" >> "$LOG"; }
-
-cd "$RAIZ"
-
-# 1. ¿La API responde?
-if ! curl -fsS --max-time 5 "$API_URL/salud" > /dev/null; then
-  registrar "API sin respuesta; reiniciando api"
-  docker compose restart api
-  exit 1
-fi
-
-# 2. ¿Hay unidades sin reportar?
+cd "$RAIZ" || exit 1
 # shellcheck disable=SC1091
 set -a; source .env; set +a
-# Devuelve "N|clave1,clave2,..." (máximo 20 claves para no inundar el log)
-RESULTADO=$(docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "
-  SELECT count(*) || '|' || coalesce(string_agg(clave, ',' ORDER BY clave) FILTER (WHERE n <= 20), '')
-  FROM (
-    SELECT u.clave, row_number() OVER (ORDER BY u.clave) AS n
-    FROM unidades u
-    LEFT JOIN posicion_actual pa ON pa.unidad_id = u.id
-    WHERE u.activa
-      AND (pa.ts IS NULL OR pa.ts < now() - interval '$MAX_MINUTOS_SIN_REPORTE minutes')
-  ) s")
 
-TOTAL="${RESULTADO%%|*}"
-CLAVES="${RESULTADO#*|}"
-if [ "${TOTAL:-0}" -gt 0 ]; then
-  registrar "$TOTAL unidades sin reportar en $MAX_MINUTOS_SIN_REPORTE min (primeras: $CLAVES)"
-  exit 2
+API_URL="${API_URL:-http://localhost:${API_PORT:-8000}}"
+MAX_MINUTOS_SIN_REPORTE="${MAX_MINUTOS_SIN_REPORTE:-10}"
+DISCO_MAX_PCT="${DISCO_MAX_PCT:-80}"
+BASE_MAX_GB="${BASE_MAX_GB:-15}"      # con 3 días de retención no debería pasar de ~13
+AVISO_URL="${AVISO_URL:-}"            # opcional: webhook que recibe el campo "mensaje"
+LOG="${LOG:-$RAIZ/ops/vigilante.log}"
+ESTADO="${ESTADO:-$RAIZ/ops/.vigilante.estado}"
+
+CODIGOS=""   # qué está fallando, para comparar con la revisión anterior
+DETALLE=""   # lo mismo, explicado
+problema() { CODIGOS+="$1 "; DETALLE+="${DETALLE:+; }$2"; }
+
+consultar() { docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1" 2>/dev/null; }
+
+revisar_disco() {  # nombre, porcentaje usado
+  if [ -n "$2" ] && [ "$2" -ge "$DISCO_MAX_PCT" ]; then
+    problema "disco_$1" "disco de $1 al $2 % (límite $DISCO_MAX_PCT %)"
+  fi
+}
+porcentaje() { awk 'NR==2 {gsub("%", "", $5); print $5}'; }
+
+# 1. Disco. Va primero porque un disco lleno también tira la base.
+#    En WSL el disco que importa es C:, donde Docker Desktop guarda sus datos.
+EQUIPO="$RAIZ"; [ -d /mnt/c ] && EQUIPO=/mnt/c
+revisar_disco equipo "$(df -P "$EQUIPO" | porcentaje)"
+revisar_disco docker "$(docker compose exec -T db df -P /var/lib/postgresql/data 2>/dev/null | porcentaje)"
+
+# 2. API y base. 503 = la API vive pero la base no; reiniciar la API no serviría.
+CODIGO=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$API_URL/salud")
+case "$CODIGO" in
+  200) ;;
+  503) problema base "la base de datos no responde" ;;
+  *)   problema api "la API no responde (código $CODIGO); se reinició"
+       docker compose restart api > /dev/null 2>&1 ;;
+esac
+
+# 3. Tamaño de la base y unidades calladas (solo si la base responde)
+GB=$(consultar "SELECT pg_database_size(current_database()) / 1000000000")
+if [ -n "$GB" ]; then
+  if [ "$GB" -ge "$BASE_MAX_GB" ]; then
+    problema tamano "la base ocupa $GB GB (límite $BASE_MAX_GB); revisa el servicio mantenimiento"
+  fi
+  CALLADAS=$(consultar "
+    SELECT count(*) FROM unidades u LEFT JOIN posicion_actual pa ON pa.unidad_id = u.id
+    WHERE u.activa AND (pa.ts IS NULL OR pa.ts < now() - interval '$MAX_MINUTOS_SIN_REPORTE minutes')")
+  if [ "${CALLADAS:-0}" -gt 0 ]; then
+    problema sin_reporte "$CALLADAS unidades sin reportar en $MAX_MINUTOS_SIN_REPORTE min"
+  fi
+elif [[ "$CODIGOS" != *base* ]]; then
+  problema consulta "no se pudo consultar la base"
 fi
+
+# 4. Avisar solo si algo cambió
+ANTERIOR=$(cat "$ESTADO" 2>/dev/null || true)
+if [ "$CODIGOS" != "$ANTERIOR" ]; then
+  MENSAJE="${DETALLE:-todo volvió a la normalidad}"
+  echo "$(date '+%F %T') $MENSAJE" >> "$LOG"
+  if [ -n "$AVISO_URL" ] && ! curl -fsS --max-time 10 -o /dev/null --data-urlencode "mensaje=$MENSAJE" "$AVISO_URL"; then
+    echo "$(date '+%F %T') no se pudo enviar el aviso" >> "$LOG"
+  fi
+  echo -n "$CODIGOS" > "$ESTADO"
+fi
+
+echo "${DETALLE:-Todo en orden}"
+[ -z "$CODIGOS" ]
