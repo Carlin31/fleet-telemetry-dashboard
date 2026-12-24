@@ -1,0 +1,59 @@
+# Arquitectura
+
+## Componentes
+
+| Servicio    | Imagen / código              | Puerto | Función                                                        |
+|-------------|------------------------------|--------|----------------------------------------------------------------|
+| `db`        | postgis/postgis:16-3.4       | 5433   | Unidades, posiciones, alertas y geocercas                      |
+| `osrm`      | osrm-backend 5.27 (opcional) | 5000   | OSRM propio; por defecto se usa el servidor público de FOSSGIS |
+| `api`       | `api/` (FastAPI)             | 8000   | Recibe posiciones, genera alertas de velocidad, sirve datos    |
+| `simulador` | `simulador/`                 | —      | 1000 unidades virtuales que recorren rutas OSRM y reportan     |
+| `web`       | nginx + `web/index.html`     | 8088   | Mapa Leaflet con posiciones y alertas                          |
+
+## Simulador
+
+- Toma la lista de ciudades de `config.yaml` y forma pares a no más de `distancia_maxima_km` en línea recta.
+- A cada unidad le asigna un par al azar. Obtiene una ruta por par, no una por unidad, y las unidades que comparten par comparten la ruta.
+- Las rutas salen de `simulador/cache/rutas.json`. Las que faltan se piden a OSRM (`OSRM_URL`) una a la vez, con `OSRM_PAUSA_S` de separación (1.1 s para el servidor público, que permite 1 petición/s), y se guardan en la caché.
+- Antes de guardar cada ruta se descartan los puntos a menos de 50 m del anterior. En CDMX–Guadalajara eso quita ~26 % de los puntos y la distancia cambia menos de 1 km.
+- Cada unidad empieza en un punto al azar de su ruta y va y viene entre las dos ciudades.
+- Al arrancar registra la flota con `POST /unidades/lote`. Las claves que ya existen se ignoran.
+- En cada ciclo manda todas las posiciones con `POST /posiciones/lote`, en lotes de `tamano_lote`.
+
+## Flujo de una posición
+
+1. `POST /posiciones/lote` recibe hasta 1000 posiciones y las inserta en un solo `INSERT … SELECT FROM unnest(…)`.
+2. Si una velocidad supera `VELOCIDAD_MAXIMA`, la API crea una alerta `exceso_velocidad`. Crea como máximo una cada 5 min por unidad.
+3. El trigger `posiciones_actual` actualiza `posicion_actual`, que tiene una fila por unidad.
+4. El trigger `posiciones_zona_restringida` revisa las geocercas restringidas. Hoy no hay ninguna, así que no genera alertas y casi no cuesta.
+5. El mapa consulta `GET /posiciones/ultimas` y `GET /alertas` cada 5 s.
+
+`POST /posiciones` (una sola posición) sigue disponible para dispositivos reales.
+
+## Modelo de datos
+
+- `unidades (id, clave, descripcion, activa)`
+- `posiciones (id, unidad_id, ts, geom Point 4326, velocidad_kmh, rumbo)`: histórico, con índices por `(unidad_id, ts)` y GIST en `geom`
+- `posicion_actual (unidad_id PK, ts, geom, velocidad_kmh, rumbo)`: última posición por unidad
+- `alertas (id, unidad_id, ts, tipo, detalle, geom, atendida)`
+- `geocercas (id, nombre, tipo base|restringida, geom Polygon 4326)`: vacía por defecto
+- Vista `ultimas_posiciones`, sobre `posicion_actual`
+
+## Operación
+
+- **Arranque en el servidor:** `ops/systemd/flota-monitor.service`
+- **Respaldo diario:** `ops/scripts/respaldo_db.sh` vía cron, retención de 14 días
+- **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Reinicia la API si no responde y registra cuántas unidades dejaron de reportar.
+- **Incidentes:** un archivo por incidente en `docs/incidentes/`, usando la plantilla
+
+## Decisiones
+
+- **OSRM público con caché en lugar de OSRM local:** OSRM local con todo México pide 8–12 GB de RAM para preparar el mapa y 4–6 GB para servirlo, demasiado para un equipo de desarrollo. El simulador solo necesita rutas al arrancar, así que con la caché el servidor público se usa una sola vez (~300 peticiones). El contenedor `osrm` sigue disponible con el perfil `osrm-local` para producción o para trabajar sin internet.
+- **Sin geocercas por defecto:** la flota opera en todo el país sin zonas limitantes. La tabla y el trigger se quedan para cuando haga falta restringir una zona.
+- **Envío en lotes:** 1000 peticiones individuales cada 5 s saturan la API. Con lotes de 250 son 4 peticiones por ciclo.
+- **`posicion_actual` separada del histórico:** con ~17 M posiciones al día, buscar la última de cada unidad en `posiciones` cada 5 s sería cada vez más lento.
+- **Alertas de geocerca en la base (trigger) y de velocidad en la API:** la geocerca depende de la posición anterior, que ya está en la base. El límite de velocidad es configuración de la API.
+
+## Pendientes conocidos
+
+- **Crecimiento de `posiciones`:** ~17 M filas al día con la configuración por defecto. Conviene particionar por día y borrar las particiones viejas, o subir `intervalo_segundos`.

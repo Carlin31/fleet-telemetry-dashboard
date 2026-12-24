@@ -1,0 +1,108 @@
+from datetime import datetime, timezone
+
+AHORA = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+
+
+def test_salud(client):
+    r = client.get("/salud")
+    assert r.status_code == 200
+    assert r.json() == {"estado": "ok"}
+
+
+def test_posicion_latitud_invalida(client):
+    r = client.post("/posiciones", json={"clave": "CAM-01", "lat": 95, "lon": -96.9})
+    assert r.status_code == 422
+
+
+def test_posicion_unidad_inexistente(client, conn):
+    conn.respuestas = [[]]
+    r = client.post("/posiciones", json={"clave": "NO-EXISTE", "lat": 18.89, "lon": -96.93})
+    assert r.status_code == 404
+
+
+def test_posicion_normal_no_genera_alerta(client, conn):
+    conn.respuestas = [[{"id": 1}], [{"id": 10, "ts": AHORA}]]
+    r = client.post(
+        "/posiciones",
+        json={"clave": "CAM-01", "lat": 18.89, "lon": -96.93, "velocidad_kmh": 50},
+    )
+    assert r.status_code == 201
+    assert r.json()["alerta_velocidad"] is False
+    assert not any("INSERT INTO alertas" in sql for sql, _ in conn.ejecutado)
+
+
+def test_exceso_de_velocidad_genera_alerta(client, conn):
+    conn.respuestas = [[{"id": 1}], [{"id": 11, "ts": AHORA}]]
+    r = client.post(
+        "/posiciones",
+        json={"clave": "CAM-01", "lat": 18.89, "lon": -96.93, "velocidad_kmh": 120},
+    )
+    assert r.status_code == 201
+    assert r.json()["alerta_velocidad"] is True
+    assert any("INSERT INTO alertas" in sql for sql, _ in conn.ejecutado)
+
+
+def test_ultimas_posiciones(client, conn):
+    conn.respuestas = [[{
+        "unidad_id": 1, "clave": "CAM-01", "ts": AHORA,
+        "lat": 18.89, "lon": -96.93, "velocidad_kmh": 40.0, "rumbo": 90.0,
+    }]]
+    r = client.get("/posiciones/ultimas")
+    assert r.status_code == 200
+    assert r.json()[0]["clave"] == "CAM-01"
+
+
+def _pos(clave, vel=50):
+    return {"clave": clave, "lat": 19.43, "lon": -99.13, "velocidad_kmh": vel}
+
+
+def test_lote_inserta_validas_y_reporta_desconocidas(client, conn):
+    conn.respuestas = [[{"id": 1, "clave": "UNI-0001"}, {"id": 2, "clave": "UNI-0002"}]]
+    r = client.post("/posiciones/lote", json={"posiciones": [
+        _pos("UNI-0001"), _pos("UNI-0002"), _pos("UNI-9999"),
+    ]})
+    assert r.status_code == 201
+    assert r.json() == {"insertadas": 2, "excesos_velocidad": 0, "desconocidas": ["UNI-9999"]}
+    inserts = [p for sql, p in conn.ejecutado if "INSERT INTO posiciones" in sql]
+    assert len(inserts) == 1            # un solo INSERT para todo el lote
+    assert inserts[0][0] == [1, 2]      # ids de unidad en orden
+
+
+def test_lote_exceso_genera_alerta(client, conn):
+    conn.respuestas = [[{"id": 1, "clave": "UNI-0001"}]]
+    r = client.post("/posiciones/lote", json={"posiciones": [_pos("UNI-0001", 120)]})
+    assert r.status_code == 201
+    assert r.json()["excesos_velocidad"] == 1
+    assert any("INSERT INTO alertas" in sql for sql, _ in conn.ejecutado)
+
+
+def test_lote_sin_unidades_validas_no_inserta(client, conn):
+    conn.respuestas = [[]]
+    r = client.post("/posiciones/lote", json={"posiciones": [_pos("UNI-9999")]})
+    assert r.json()["insertadas"] == 0
+    assert not any("INSERT INTO posiciones" in sql for sql, _ in conn.ejecutado)
+
+
+def test_lote_demasiado_grande(client):
+    r = client.post("/posiciones/lote", json={"posiciones": [_pos("UNI-0001")] * 1001})
+    assert r.status_code == 422
+
+
+def test_lote_vacio(client):
+    r = client.post("/posiciones/lote", json={"posiciones": []})
+    assert r.status_code == 422
+
+
+def test_alta_masiva_de_unidades(client, conn):
+    conn.respuestas = [[{"id": 1}, {"id": 2}]]
+    r = client.post("/unidades/lote", json={"unidades": [
+        {"clave": "UNI-0001"}, {"clave": "UNI-0002"}, {"clave": "UNI-0003"},
+    ]})
+    assert r.status_code == 201
+    assert r.json() == {"recibidas": 3, "creadas": 2}
+
+
+def test_atender_alerta_inexistente(client, conn):
+    conn.respuestas = [[]]
+    r = client.patch("/alertas/999/atender")
+    assert r.status_code == 404

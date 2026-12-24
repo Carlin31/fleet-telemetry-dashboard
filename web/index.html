@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>flota-monitor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+    #mapa { height: 100%; }
+    aside { overflow-y: auto; border-left: 1px solid #ddd; background: #fafafa; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #555; margin: 16px 16px 8px; }
+    ul { list-style: none; margin: 0; padding: 0 8px; }
+    li { background: #fff; border: 1px solid #e3e3e3; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; }
+    li small { color: #777; display: block; }
+    .alerta { border-left: 4px solid #d33; }
+    .alerta button { float: right; font-size: 12px; cursor: pointer; }
+    #estado { font-size: 12px; color: #777; padding: 0 16px; margin: 0 0 8px; }
+    .error { color: #d33 !important; }
+    #resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 8px; }
+    #resumen div { background: #fff; border: 1px solid #e3e3e3; border-radius: 6px; padding: 8px; text-align: center; }
+    #resumen b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+    #resumen small { color: #777; font-size: 11px; }
+    #buscar { width: calc(100% - 16px); margin: 0 8px 8px; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+    .leyenda { background: #fff; padding: 6px 8px; border-radius: 6px; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+    .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  </style>
+</head>
+<body>
+  <div id="mapa"></div>
+  <aside>
+    <h2>Flota</h2>
+    <p id="estado">Conectando…</p>
+    <div id="resumen">
+      <div><b id="n-total">–</b><small>unidades</small></div>
+      <div><b id="n-mov">–</b><small>en movimiento</small></div>
+      <div><b id="n-sin">–</b><small>sin reporte &gt;10 min</small></div>
+    </div>
+    <h2>Buscar unidad</h2>
+    <input id="buscar" type="search" placeholder="Clave, p. ej. UNI-0042" autocomplete="off">
+    <ul id="resultados"></ul>
+    <h2>Alertas pendientes</h2>
+    <ul id="alertas"></ul>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API = `${location.protocol}//${location.hostname}:8000`;
+    const INTERVALO_MS = 5000;
+    const LIMITE_KMH = 80;          // mismo valor que VELOCIDAD_MAXIMA en .env
+    const MIN_SIN_REPORTE = 10;
+    const MAX_RESULTADOS = 30;
+
+    // preferCanvas: 1000+ marcadores se dibujan en un solo canvas en vez de 1000 nodos DOM
+    const mapa = L.map('mapa', { preferCanvas: true }).setView([23.6, -102.5], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; colaboradores de OpenStreetMap'
+    }).addTo(mapa);
+
+    const COLORES = { detenida: '#888', normal: '#1f6feb', exceso: '#d33', sinReporte: '#e8a400' };
+    const leyenda = L.control({ position: 'bottomleft' });
+    leyenda.onAdd = () => {
+      const d = L.DomUtil.create('div', 'leyenda');
+      d.innerHTML = `<i style="background:${COLORES.normal}"></i>En ruta
+        <i style="background:${COLORES.detenida};margin-left:8px"></i>Detenida
+        <i style="background:${COLORES.exceso};margin-left:8px"></i>&gt; ${LIMITE_KMH} km/h
+        <i style="background:${COLORES.sinReporte};margin-left:8px"></i>Sin reporte`;
+      return d;
+    };
+    leyenda.addTo(mapa);
+
+    const datos = new Map();       // clave -> última posición
+    const marcadores = new Map();  // clave -> L.circleMarker
+    const hora = ts => new Date(ts).toLocaleTimeString('es-MX');
+
+    function escapar(t) {
+      return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function sinReporte(u) {
+      return Date.now() - new Date(u.ts).getTime() > MIN_SIN_REPORTE * 60_000;
+    }
+
+    function color(u) {
+      if (sinReporte(u)) return COLORES.sinReporte;
+      if ((u.velocidad_kmh ?? 0) > LIMITE_KMH) return COLORES.exceso;
+      if ((u.velocidad_kmh ?? 0) < 3) return COLORES.detenida;
+      return COLORES.normal;
+    }
+
+    function popup(clave) {
+      const u = datos.get(clave);
+      return `<b>${escapar(u.clave)}</b><br>${u.velocidad_kmh ?? '–'} km/h · rumbo ${u.rumbo ?? '–'}°<br>Último reporte ${hora(u.ts)}`;
+    }
+
+    function enfocar(clave) {
+      const m = marcadores.get(clave);
+      if (!m) return;
+      mapa.setView(m.getLatLng(), 13);
+      m.openPopup();
+    }
+
+    async function actualizarUnidades() {
+      const r = await fetch(`${API}/posiciones/ultimas`);
+      if (!r.ok) throw new Error(`API ${r.status}`);
+      const unidades = await r.json();
+
+      let enMovimiento = 0, sinRep = 0;
+      for (const u of unidades) {
+        datos.set(u.clave, u);
+        const pos = [u.lat, u.lon];
+        const estilo = { radius: 5, weight: 1, color: '#fff', fillColor: color(u), fillOpacity: 0.9 };
+        if (marcadores.has(u.clave)) {
+          marcadores.get(u.clave).setLatLng(pos).setStyle(estilo);
+        } else {
+          marcadores.set(u.clave, L.circleMarker(pos, estilo)
+            .bindPopup(() => popup(u.clave))
+            .bindTooltip(u.clave)
+            .addTo(mapa));
+        }
+        if (sinReporte(u)) sinRep++;
+        else if ((u.velocidad_kmh ?? 0) >= 3) enMovimiento++;
+      }
+      // Refresca el popup abierto, si lo hay
+      for (const m of marcadores.values()) if (m.isPopupOpen()) m.getPopup().update();
+
+      document.getElementById('n-total').textContent = unidades.length.toLocaleString('es-MX');
+      document.getElementById('n-mov').textContent = enMovimiento.toLocaleString('es-MX');
+      document.getElementById('n-sin').textContent = sinRep.toLocaleString('es-MX');
+      mostrarResultados();
+    }
+
+    function mostrarResultados() {
+      const q = document.getElementById('buscar').value.trim().toUpperCase();
+      const lista = document.getElementById('resultados');
+      if (!q) { lista.innerHTML = ''; return; }
+
+      const encontradas = [...datos.values()].filter(u => u.clave.toUpperCase().includes(q));
+      lista.innerHTML = encontradas.length ? '' : '<li><small>Sin coincidencias</small></li>';
+      for (const u of encontradas.slice(0, MAX_RESULTADOS)) {
+        const li = document.createElement('li');
+        li.innerHTML = `<b>${escapar(u.clave)}</b> — ${u.velocidad_kmh ?? '–'} km/h<small>Último reporte ${hora(u.ts)}</small>`;
+        li.style.cursor = 'pointer';
+        li.onclick = () => enfocar(u.clave);
+        lista.appendChild(li);
+      }
+      if (encontradas.length > MAX_RESULTADOS) {
+        lista.insertAdjacentHTML('beforeend', `<li><small>…y ${encontradas.length - MAX_RESULTADOS} más; afina la búsqueda</small></li>`);
+      }
+    }
+    document.getElementById('buscar').addEventListener('input', mostrarResultados);
+
+    async function actualizarAlertas() {
+      const r = await fetch(`${API}/alertas?pendientes=true&limite=50`);
+      if (!r.ok) throw new Error(`API ${r.status}`);
+      const alertas = await r.json();
+
+      const lista = document.getElementById('alertas');
+      lista.innerHTML = alertas.length ? '' : '<li><small>Sin alertas pendientes</small></li>';
+      for (const a of alertas) {
+        const li = document.createElement('li');
+        li.className = 'alerta';
+        li.innerHTML = `<button>Atender</button><b>${escapar(a.clave)}</b> · ${escapar(a.tipo.replace('_', ' '))}<small>${escapar(a.detalle)} — ${hora(a.ts)}</small>`;
+        li.style.cursor = 'pointer';
+        li.onclick = () => enfocar(a.clave);
+        li.querySelector('button').onclick = async ev => {
+          ev.stopPropagation();
+          await fetch(`${API}/alertas/${a.id}/atender`, { method: 'PATCH' });
+          actualizarAlertas();
+        };
+        lista.appendChild(li);
+      }
+    }
+
+    async function ciclo() {
+      const estado = document.getElementById('estado');
+      try {
+        await Promise.all([actualizarUnidades(), actualizarAlertas()]);
+        estado.textContent = `Actualizado ${new Date().toLocaleTimeString('es-MX')}`;
+        estado.classList.remove('error');
+      } catch (e) {
+        estado.textContent = `Sin conexión con la API (${e.message})`;
+        estado.classList.add('error');
+      }
+    }
+
+    ciclo();
+    setInterval(ciclo, INTERVALO_MS);
+  </script>
+</body>
+</html>

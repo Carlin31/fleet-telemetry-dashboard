@@ -1,0 +1,74 @@
+# Cada cuántos segundos reporta cada unidad
+intervalo_segundos: 5
+
+# Multiplica el tiempo simulado (1 = tiempo real, 5 = cinco veces más rápido)
+aceleracion: 1
+
+# Probabilidad por reporte de que una unidad vaya por encima del límite.
+# Con 1000 unidades cada 5 s, 0.001 da unas 12 lecturas de exceso por minuto.
+probabilidad_exceso: 0.001
+
+# Posiciones por petición a POST /posiciones/lote (máximo 1000)
+tamano_lote: 250
+
+# Semilla para que la flota generada sea la misma en cada arranque (null = aleatoria)
+semilla: 42
+
+unidades:
+  cantidad: 1000
+  prefijo: UNI            # claves UNI-0001 … UNI-1000
+  velocidad_kmh: [40, 75] # crucero de cada unidad, elegido al azar en este rango
+  velocidad_tope_kmh: 78  # la variación normal nunca pasa de aquí (límite de alerta: 80)
+
+  # Cada unidad recorre, ida y vuelta, la ruta entre dos ciudades elegidas al azar
+  # cuya distancia en línea recta no pase de este valor.
+  distancia_maxima_km: 600
+
+  # Al guardar cada ruta se descartan puntos a menos de esta distancia (m) del anterior.
+  # Ahorra memoria y disco; 0 = conservar la geometría completa de OSRM.
+  separacion_puntos_m: 50
+
+  # [nombre, lat, lon]
+  ciudades:
+    - [Ciudad de México, 19.4326, -99.1332]
+    - [Guadalajara, 20.6597, -103.3496]
+    - [Monterrey, 25.6866, -100.3161]
+    - [Puebla, 19.0414, -98.2063]
+    - [Tijuana, 32.5149, -117.0382]
+    - [Mexicali, 32.6245, -115.4523]
+    - [Hermosillo, 29.0729, -110.9559]
+    - [Ciudad Juárez, 31.6904, -106.4245]
+    - [Chihuahua, 28.6330, -106.0691]
+    - [Culiacán, 24.8091, -107.3940]
+    - [Mazatlán, 23.2494, -106.4111]
+    - [La Paz, 24.1426, -110.3128]
+    - [Durango, 24.0277, -104.6532]
+    - [Torreón, 25.5428, -103.4068]
+    - [Saltillo, 25.4232, -101.0053]
+    - [Nuevo Laredo, 27.4779, -99.5496]
+    - [Ciudad Victoria, 23.7369, -99.1411]
+    - [Tampico, 22.2331, -97.8611]
+    - [Zacatecas, 22.7709, -102.5833]
+    - [Aguascalientes, 21.8853, -102.2916]
+    - [San Luis Potosí, 22.1565, -100.9855]
+    - [Tepic, 21.5042, -104.8946]
+    - [León, 21.1250, -101.6860]
+    - [Guanajuato, 21.0190, -101.2574]
+    - [Querétaro, 20.5888, -100.3899]
+    - [Pachuca, 20.1011, -98.7591]
+    - [Morelia, 19.7060, -101.1950]
+    - [Colima, 19.2433, -103.7250]
+    - [Toluca, 19.2826, -99.6557]
+    - [Cuernavaca, 18.9242, -99.2216]
+    - [Tlaxcala, 19.3182, -98.2375]
+    - [Xalapa, 19.5438, -96.9102]
+    - [Veracruz, 19.1738, -96.1342]
+    - [Córdoba, 18.8937, -96.9343]
+    - [Acapulco, 16.8531, -99.8237]
+    - [Oaxaca, 17.0732, -96.7266]
+    - [Villahermosa, 17.9892, -92.9475]
+    - [Tuxtla Gutiérrez, 16.7516, -93.1161]
+    - [Campeche, 19.8301, -90.5349]
+    - [Mérida, 20.9674, -89.5926]
+    - [Cancún, 21.1619, -86.8515]
+    - [Chetumal, 18.5001, -88.2961]

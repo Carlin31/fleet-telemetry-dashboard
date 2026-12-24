@@ -1,0 +1,109 @@
+import os
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.db import get_conn
+from app.schemas import (
+    LotePosiciones,
+    LoteResultado,
+    PosicionCreada,
+    PosicionIn,
+    UltimaPosicion,
+)
+
+router = APIRouter(prefix="/posiciones", tags=["posiciones"])
+
+VELOCIDAD_MAXIMA = float(os.getenv("VELOCIDAD_MAXIMA", "80"))
+
+
+def _es_exceso(p: PosicionIn) -> bool:
+    return p.velocidad_kmh is not None and p.velocidad_kmh > VELOCIDAD_MAXIMA
+
+
+def _alerta_velocidad(conn, unidad_id: int, ts: datetime | None, p: PosicionIn):
+    """Crea alerta de exceso de velocidad; máximo una por unidad cada 5 minutos."""
+    conn.execute(
+        """WITH d AS (SELECT COALESCE(%(ts)s::timestamptz, now()) AS ts)
+           INSERT INTO alertas (unidad_id, ts, tipo, detalle, geom)
+           SELECT %(u)s, d.ts, 'exceso_velocidad', %(det)s,
+                  ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
+           FROM d
+           WHERE NOT EXISTS (
+               SELECT 1 FROM alertas a
+               WHERE a.unidad_id = %(u)s AND a.tipo = 'exceso_velocidad'
+                 AND a.ts > d.ts - interval '5 minutes')""",
+        {
+            "u": unidad_id,
+            "ts": ts,
+            "det": f"{p.velocidad_kmh:.0f} km/h (límite {VELOCIDAD_MAXIMA:.0f})",
+            "lon": p.lon,
+            "lat": p.lat,
+        },
+    )
+
+
+@router.post("", response_model=PosicionCreada, status_code=201)
+def registrar(p: PosicionIn, conn=Depends(get_conn)):
+    unidad = conn.execute(
+        "SELECT id FROM unidades WHERE clave = %s AND activa", (p.clave,)
+    ).fetchone()
+    if not unidad:
+        raise HTTPException(404, f"Unidad {p.clave} no existe o está inactiva")
+
+    nueva = conn.execute(
+        """INSERT INTO posiciones (unidad_id, ts, geom, velocidad_kmh, rumbo)
+           VALUES (%s, COALESCE(%s, now()), ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s, %s)
+           RETURNING id, ts""",
+        (unidad["id"], p.ts, p.lon, p.lat, p.velocidad_kmh, p.rumbo),
+    ).fetchone()
+
+    exceso = _es_exceso(p)
+    if exceso:
+        _alerta_velocidad(conn, unidad["id"], nueva["ts"], p)
+
+    return {"id": nueva["id"], "ts": nueva["ts"], "alerta_velocidad": exceso}
+
+
+@router.post("/lote", response_model=LoteResultado, status_code=201)
+def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
+    """Hasta 1000 posiciones en una sola petición y un solo INSERT."""
+    claves = sorted({p.clave for p in lote.posiciones})
+    ids = {
+        f["clave"]: f["id"]
+        for f in conn.execute(
+            "SELECT id, clave FROM unidades WHERE clave = ANY(%s) AND activa", (claves,)
+        ).fetchall()
+    }
+    validas = [p for p in lote.posiciones if p.clave in ids]
+
+    if validas:
+        conn.execute(
+            """INSERT INTO posiciones (unidad_id, ts, geom, velocidad_kmh, rumbo)
+               SELECT u, COALESCE(t, now()), ST_SetSRID(ST_MakePoint(lo, la), 4326), v, r
+               FROM unnest(%s::int[], %s::timestamptz[], %s::float8[], %s::float8[],
+                           %s::float8[], %s::float8[]) AS x(u, t, lo, la, v, r)""",
+            (
+                [ids[p.clave] for p in validas],
+                [p.ts for p in validas],
+                [p.lon for p in validas],
+                [p.lat for p in validas],
+                [p.velocidad_kmh for p in validas],
+                [p.rumbo for p in validas],
+            ),
+        )
+
+    excesos = [p for p in validas if _es_exceso(p)]
+    for p in excesos:
+        _alerta_velocidad(conn, ids[p.clave], p.ts, p)
+
+    return {
+        "insertadas": len(validas),
+        "excesos_velocidad": len(excesos),
+        "desconocidas": [c for c in claves if c not in ids],
+    }
+
+
+@router.get("/ultimas", response_model=list[UltimaPosicion])
+def ultimas(conn=Depends(get_conn)):
+    return conn.execute("SELECT * FROM ultimas_posiciones ORDER BY clave").fetchall()
