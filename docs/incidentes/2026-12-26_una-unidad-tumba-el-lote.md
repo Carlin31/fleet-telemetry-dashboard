@@ -1,7 +1,7 @@
 # 2026-12-26 — Una sola unidad hacía perder el reporte de toda la flota
 
 - **Detectado:** 2026-12-26 13:13
-- **Resuelto:** PENDIENTE
+- **Resuelto:** 2026-12-26 13:18
 - **Severidad:** media. Se perdían datos sin que nada pareciera fallar.
 - **Servicios afectados:** api, simulador
 
