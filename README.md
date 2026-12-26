@@ -64,6 +64,10 @@ bash osrm/preparar_osrm.sh                # una sola vez
 make up-osrm-local
 ```
 
+## Instalarlo en un servidor
+
+En Ubuntu 24.04, `sudo bash ops/instalar.sh` lo deja como servicio de `systemd`, con vigilancia y respaldos programados. Detalles en [ops/README.md](ops/README.md).
+
 ## Seguridad
 
 - **Escribir exige clave.** Registrar unidades o posiciones y atender alertas requiere el encabezado `X-API-Key` con el `API_KEY` de `.env`. Sin clave configurada, la API no arranca.
@@ -84,6 +88,7 @@ curl -X POST http://localhost:8000/posiciones \
 | `make down`   | Detiene los servicios                     |
 | `make logs`   | Sigue los logs                            |
 | `make backup` | Respaldo de la base en `respaldos/`       |
+| `make probar-respaldo` | Restaura el último respaldo en una base temporal |
 | `make test`   | Corre las pruebas de la API               |
 | `make vigilar`| Revisa API, base, mapa, disco y unidades  |
 | `make migrar` | Actualiza una base creada con una versión anterior |

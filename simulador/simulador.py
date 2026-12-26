@@ -157,6 +157,8 @@ def registrar_flota(sesion, flota):
 
 def main():
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    if os.getenv("UNIDADES"):  # permite otro tamaño de flota sin editar config.yaml
+        cfg["unidades"]["cantidad"] = int(os.environ["UNIDADES"])
     random.seed(cfg.get("semilla"))
     intervalo = cfg.get("intervalo_segundos", 5)
     aceleracion = cfg.get("aceleracion", 1)

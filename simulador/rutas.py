@@ -12,7 +12,7 @@ import requests
 RADIO_TIERRA_M = 6_371_000
 
 # Identificación genérica: los servidores públicos piden un User-Agent descriptivo
-USER_AGENT = "flota-monitor-simulador/0.2 (simulacion de flota, uso no comercial)"
+USER_AGENT = "fleet-telemetry-dashboard/0.3 (simulacion de flota, uso no comercial)"
 
 
 class SinRuta(Exception):

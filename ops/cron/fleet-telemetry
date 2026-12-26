@@ -1,0 +1,12 @@
+# Lo instala ops/instalar.sh en /etc/cron.d/ (por eso lleva la columna de usuario)
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+DIR=/opt/fleet-telemetry-dashboard
+
+# Vigilante cada 5 minutos, solo si el servicio debe estar encendido: así no "revive"
+# la API cuando la apagaste a propósito ni la reinicia mientras arranca
+*/5 * * * * flota systemctl is-active --quiet fleet-telemetry && $DIR/ops/scripts/vigilante.sh > /dev/null
+
+# Respaldo diario a las 02:30 y prueba de restauración los domingos a las 03:00
+30 2 * * * flota $DIR/ops/scripts/respaldo_db.sh >> $DIR/ops/respaldo.log 2>&1
+0 3 * * 0 flota $DIR/ops/scripts/probar_respaldo.sh >> $DIR/ops/respaldo.log 2>&1

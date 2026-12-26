@@ -1,0 +1,20 @@
+# Lo instala ops/instalar.sh en /etc/systemd/system/
+
+[Unit]
+Description=Monitoreo de flota (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=flota
+WorkingDirectory=/opt/fleet-telemetry-dashboard
+# --wait: el servicio queda "active" solo cuando la base y la API están sanas
+ExecStart=/usr/bin/docker compose up -d --wait
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

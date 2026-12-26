@@ -1,7 +1,15 @@
+# Sin límite, los logs de Docker crecen hasta llenar el disco
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     image: postgis/postgis:16-3.4
     restart: unless-stopped
+    logging: *logs
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -22,6 +30,7 @@ services:
   mantenimiento:
     build: ./ops
     restart: unless-stopped
+    logging: *logs
     environment:
       PGHOST: db
       PGUSER: ${POSTGRES_USER}
@@ -41,6 +50,7 @@ services:
     image: ghcr.io/project-osrm/osrm-backend:v5.27.1
     profiles: ["osrm-local"]
     restart: unless-stopped
+    logging: *logs
     command: osrm-routed --algorithm mld /data/mexico.osrm
     volumes:
       - ./osrm/data:/data:ro
@@ -50,6 +60,7 @@ services:
   api:
     build: ./api
     restart: unless-stopped
+    logging: *logs
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -70,11 +81,13 @@ services:
   simulador:
     build: ./simulador
     restart: unless-stopped
+    logging: *logs
     environment:
       API_URL: http://api:8000
       API_KEY: ${API_KEY:?Falta API_KEY en .env}
       OSRM_URL: ${OSRM_URL:-https://routing.openstreetmap.de/routed-car}
       OSRM_PAUSA_S: ${OSRM_PAUSA_S:-1.1}
+      UNIDADES: ${UNIDADES:-}
       CACHE_RUTAS: /srv/cache/rutas.json
     volumes:
       - rutas:/srv/cache   # rutas ya calculadas, para no volver a pedirlas a OSRM
@@ -85,6 +98,7 @@ services:
   web:
     build: ./web
     restart: unless-stopped
+    logging: *logs
     environment:
       API_KEY: ${API_KEY:?Falta API_KEY en .env}
     ports:

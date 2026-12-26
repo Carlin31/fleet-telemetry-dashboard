@@ -1,6 +1,6 @@
 COMPOSE = docker compose
 
-.PHONY: up up-osrm-local down logs backup test vigilar migrar osrm
+.PHONY: up up-osrm-local down logs backup probar-respaldo test vigilar migrar osrm
 
 up:
 	$(COMPOSE) up -d --build
@@ -17,6 +17,10 @@ logs:
 
 backup:
 	bash ops/scripts/respaldo_db.sh
+
+# Restaura el último respaldo en una base temporal para comprobar que sirve
+probar-respaldo:
+	bash ops/scripts/probar_respaldo.sh
 
 test:
 	$(COMPOSE) run --rm --no-deps api pytest -q

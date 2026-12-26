@@ -1,0 +1,8 @@
+/opt/fleet-telemetry-dashboard/ops/*.log {
+    su flota flota
+    weekly
+    rotate 4
+    compress
+    missingok
+    notifempty
+}

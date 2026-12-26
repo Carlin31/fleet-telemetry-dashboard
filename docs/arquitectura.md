@@ -44,8 +44,9 @@
 
 ## Operación
 
-- **Arranque en el servidor:** `ops/systemd/flota-monitor.service`
-- **Respaldo diario:** `ops/scripts/respaldo_db.sh` vía cron, retención de 14 días
+- **Instalación en un servidor:** `ops/instalar.sh`; guía en [ops/README.md](../ops/README.md)
+- **Respaldo diario:** `ops/scripts/respaldo_db.sh` vía cron, retención de 14 días. No incluye el detalle de posiciones. Cada semana `probar_respaldo.sh` lo restaura en una base temporal.
+- **Recuperación:** `restaurar_respaldo.sh` restaura aparte e intercambia las bases por nombre. Si el respaldo está dañado, la base en uso no se toca.
 - **Vigilancia:** `ops/scripts/vigilante.sh` cada 5 min. Revisa disco, API, base, mapa, tamaño y particiones del histórico, y unidades sin reportar. Reinicia la API solo si es ella la que falla, y avisa cuando aparece un problema y cuando se resuelve.
 - **Incidentes:** un archivo por incidente en `docs/incidentes/`, usando la plantilla
 
