@@ -4,6 +4,8 @@ Monitoreo de una flota de 1000 unidades en todo México. Las unidades simuladas 
 
 ![Mapa con 1,000 unidades simuladas en movimiento](docs/capturas/mapa.png)
 
+![Reporte de Power BI: kilómetros, rutas y unidades con más excesos](docs/capturas/reporte.png)
+
 ```
 simulador ──► api (FastAPI) ──► db (PostgreSQL + PostGIS)
     │                ▲
