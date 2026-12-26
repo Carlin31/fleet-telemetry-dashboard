@@ -1,24 +1,40 @@
-# Reportes
+# Reporte en Power BI
 
-`flota.pbix` es el tablero de Power BI. Se crea y guarda desde Power BI Desktop; no se genera desde código.
+`flota.pbix` lee la vista `reporte_diario`: una fila por unidad y día, sin tocar el histórico de posiciones.
 
 ## Conexión
 
-1. Obtener datos → Base de datos PostgreSQL
-2. Servidor: `localhost:5433` (el `DB_PORT` de `.env`) · Base de datos: `flota` (el contenedor de la base publica el puerto solo en 127.0.0.1)
-3. Modo: Import (actualizar a diario después del respaldo)
+1. **Obtener datos → Base de datos PostgreSQL**
+2. Servidor: `localhost:5433` (el `DB_PORT` de `.env`) · Base de datos: `flota`
+3. Modo: **Importar**
+4. Credenciales: pestaña **Base de datos**, con `POSTGRES_USER` y `POSTGRES_PASSWORD` de `.env`
+5. Marca `public.reporte_diario`, pulsa **Cargar** y renombra la tabla a `Reporte`
 
-## Tablas / vistas sugeridas
+Una vez importados los datos, se puede diseñar con Docker apagado. Solo hace falta encendido para **Actualizar**.
 
-- `unidades`
-- `ultimas_posiciones` (vista)
-- `alertas`
-- `posiciones` — usa una consulta con filtro de fechas para no importar todo el histórico:
+## Medidas
 
-```sql
-SELECT unidad_id, ts, velocidad_kmh, ST_Y(geom) AS lat, ST_X(geom) AS lon
-FROM posiciones
-WHERE ts >= now() - interval '30 days'
+```dax
+Km totales = SUM(Reporte[km])
+Horas en movimiento = SUM(Reporte[horas_movimiento])
+Excesos = SUM(Reporte[excesos])
+Unidades activas = DISTINCTCOUNT(Reporte[unidad])
+Velocidad media = DIVIDE([Km totales], [Horas en movimiento])
+Excesos por 100 km = DIVIDE([Excesos], [Km totales]) * 100
 ```
 
-Más consultas en `db/consultas/ejemplos.sql`.
+## Página «Resumen de flota»
+
+| Visual | Contenido | Pregunta que responde |
+|---|---|---|
+| 4 tarjetas | Km totales, Unidades activas, Horas en movimiento, Excesos | ¿Cómo va la flota? |
+| Columnas | `dia` · Km totales | ¿Cuánto se recorrió cada día? |
+| Barras, 10 primeras | `unidad` · Excesos | ¿Con qué unidades hay que hablar? |
+| Barras, 10 primeras | `ruta` · Excesos por 100 km | ¿En qué rutas se corre más? |
+| Segmentador | `dia` | Filtrar el periodo |
+
+## Cómo leer los datos
+
+- Las horas y los kilómetros dependen de cuánto tiempo estuvo encendido el simulador cada día.
+- El día en curso es parcial y se actualiza cada hora. El anterior queda definitivo a partir de la 1:00.
+- Los excesos son alertas: como máximo una cada 5 minutos por unidad.

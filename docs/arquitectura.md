@@ -9,7 +9,7 @@
 | `api`       | `api/` (FastAPI)             | 8000   | Recibe posiciones, genera alertas de velocidad, sirve datos    |
 | `simulador` | `simulador/`                 | —      | 1000 unidades virtuales que recorren rutas OSRM y reportan     |
 | `web`       | nginx + `web/index.html`     | 8088   | Mapa Leaflet con posiciones y alertas                          |
-| `mantenimiento` | `ops/scripts/mantenimiento.sh` | —  | Crea y borra las particiones diarias de `posiciones`           |
+| `mantenimiento` | `ops/scripts/mantenimiento.sh` | —  | Particiones diarias de `posiciones` y resumen para reportes    |
 
 ## Simulador
 
@@ -38,6 +38,8 @@
 - `posicion_actual (unidad_id PK, ts, geom, velocidad_kmh, rumbo)`: última posición por unidad
 - `alertas (id, unidad_id, ts, tipo, detalle, geom, atendida)`
 - `geocercas (id, nombre, tipo base|restringida, geom Polygon 4326)`: vacía por defecto
+- `resumen_diario (dia, unidad_id, km, horas_movimiento, velocidad_media, velocidad_maxima, excesos)`: una fila por unidad y día; no se borra
+- Vista `reporte_diario`, sobre `resumen_diario`, para Power BI
 - Vista `ultimas_posiciones`, sobre `posicion_actual`
 
 ## Operación
@@ -61,6 +63,9 @@
 - **Mantenimiento como servicio y no por cron:** funciona igual en Windows, WSL y Linux, y arranca con el resto.
 
 - **Archivos dentro de las imágenes y no montados desde la carpeta:** en Docker Desktop con WSL, los contenedores pueden arrancar antes que la distribución donde está el proyecto y encontrar vacías las carpetas montadas. Ver [el incidente](incidentes/2026-12-24_mapa-vacio-tras-reinicio.md). A cambio, un cambio en `web/` necesita `make up` para verse.
+
+- **Resumen diario para los reportes:** el detalle se borra a los pocos días, así que los indicadores se guardan aparte. Power BI lee mil filas por día en lugar de millones. Un día nunca se borra si su resumen no está cerrado.
+- **Kilómetros con filtro:** solo se suman tramos entre reportes separados por 2 minutos o menos y a una velocidad posible (hasta 250 km/h). Así, un equipo que se apaga o salta de lugar no infla el recorrido.
 
 ## Pendientes conocidos
 

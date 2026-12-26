@@ -72,12 +72,15 @@ make up-osrm-local
 | `make backup` | Respaldo de la base en `respaldos/`       |
 | `make test`   | Corre las pruebas de la API               |
 | `make vigilar`| Revisa API, base, mapa, disco y unidades  |
+| `make migrar` | Actualiza una base creada con una versión anterior |
 
 ## Volumen de datos
 
 Con 1000 unidades cada 5 s entran unas 200 posiciones por segundo, es decir unos 17 millones de filas al día. Eso son unos 3 GB por cada 24 horas encendido.
 
-La tabla `posiciones` se divide en una partición por día. El servicio `mantenimiento` crea las siguientes y borra las que pasan de `RETENCION_DIAS` (3 por defecto, en `.env`), así que el histórico se mantiene por debajo de unos 13 GB aunque la flota reporte sin parar. El origen de este cambio está en [este incidente](docs/incidentes/2026-12-24_crecimiento-sin-limite.md).
+La tabla `posiciones` se divide en una partición por día. El servicio `mantenimiento` crea las siguientes y borra las que pasan de `RETENCION_DIAS` (3 por defecto, en `.env`), así que el histórico se mantiene por debajo de unos 13 GB aunque la flota reporte sin parar. Antes de borrar un día, `mantenimiento` guarda su resumen por unidad (kilómetros, horas en movimiento, velocidades y excesos) en `resumen_diario`, que alimenta el [reporte de Power BI](reportes/LEEME.md) y se conserva siempre.
+
+El origen de las particiones está en [este incidente](docs/incidentes/2026-12-24_crecimiento-sin-limite.md).
 
 ## Estructura
 

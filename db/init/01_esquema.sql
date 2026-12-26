@@ -25,47 +25,7 @@ CREATE TABLE posiciones (
 -- histórico siempre se filtra antes por unidad o fecha.
 CREATE INDEX posiciones_unidad_ts_idx ON posiciones (unidad_id, ts DESC);
 
--- Deja una partición por día desde (hoy - dias_retencion) hasta (hoy + dias_adelante)
--- y borra las anteriores. Se puede llamar las veces que sea: si no hay nada que hacer,
--- no hace nada. La ejecuta cada hora el servicio `mantenimiento`.
-CREATE OR REPLACE FUNCTION mantener_particiones(
-    dias_retencion INTEGER DEFAULT 3,
-    dias_adelante  INTEGER DEFAULT 3
-) RETURNS TABLE (accion TEXT, tabla TEXT) AS $$
-DECLARE
-    zona CONSTANT TEXT := 'America/Mexico_City';
-    hoy  CONSTANT DATE := (now() AT TIME ZONE zona)::date;
-    dia  DATE;
-BEGIN
-    IF dias_retencion < 1 OR dias_adelante < 1 THEN
-        RAISE EXCEPTION 'dias_retencion y dias_adelante deben ser al menos 1';
-    END IF;
-    PERFORM pg_advisory_xact_lock(hashtext('mantener_particiones'));
-
-    FOR dia IN SELECT generate_series(hoy - dias_retencion, hoy + dias_adelante, '1 day')::date LOOP
-        tabla := 'posiciones_' || to_char(dia, 'YYYYMMDD');
-        IF to_regclass(tabla) IS NULL THEN
-            EXECUTE format('CREATE TABLE %I PARTITION OF posiciones FOR VALUES FROM (%L) TO (%L)',
-                           tabla, dia::timestamp AT TIME ZONE zona, (dia + 1)::timestamp AT TIME ZONE zona);
-            accion := 'creada';
-            RETURN NEXT;
-        END IF;
-    END LOOP;
-
-    FOR tabla IN
-        SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-        WHERE i.inhparent = 'posiciones'::regclass
-          AND c.relname::text < 'posiciones_' || to_char(hoy - dias_retencion, 'YYYYMMDD')
-        ORDER BY 1
-    LOOP
-        EXECUTE format('DROP TABLE %I', tabla);
-        accion := 'borrada';
-        RETURN NEXT;
-    END LOOP;
-END;
-$$ LANGUAGE plpgsql;
-
-SELECT * FROM mantener_particiones();
+-- Las particiones y su mantenimiento están en 03_particiones_y_resumen.sql
 
 CREATE TABLE alertas (
     id        BIGSERIAL PRIMARY KEY,

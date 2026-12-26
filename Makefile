@@ -1,6 +1,6 @@
 COMPOSE = docker compose
 
-.PHONY: up up-osrm-local down logs backup test vigilar osrm
+.PHONY: up up-osrm-local down logs backup test vigilar migrar osrm
 
 up:
 	$(COMPOSE) up -d --build
@@ -23,6 +23,10 @@ test:
 
 vigilar:
 	bash ops/scripts/vigilante.sh
+
+# Aplica a una base que ya existe los cambios de particiones y resumen (se puede repetir)
+migrar:
+	$(COMPOSE) exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < db/init/03_particiones_y_resumen.sql
 
 osrm:
 	bash osrm/preparar_osrm.sh
