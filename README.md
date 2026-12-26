@@ -24,7 +24,7 @@ simulador ──► api (FastAPI) ──► db (PostgreSQL + PostGIS)
 **Windows (PowerShell, sin make):**
 
 ```powershell
-Copy-Item .env.example .env   # y cambia POSTGRES_PASSWORD
+Copy-Item .env.example .env   # cambia POSTGRES_PASSWORD y pon API_KEY
 .\tareas.ps1 up               # levanta todo
 .\tareas.ps1 logs             # sigue el avance (Ctrl+C para salir)
 ```
@@ -35,7 +35,7 @@ Si PowerShell bloquea el script: `powershell -ExecutionPolicy Bypass -File .\tar
 **Linux / macOS:**
 
 ```bash
-cp .env.example .env          # edita las credenciales
+cp .env.example .env          # edita la contraseña y pon API_KEY
 make up                       # levanta todo
 ```
 
@@ -62,6 +62,18 @@ Para producción, o para no depender de internet, usa tu propio OSRM. Necesita b
 bash osrm/preparar_osrm.sh                # una sola vez
 # en .env: OSRM_URL=http://osrm:5000  y  OSRM_PAUSA_S=0
 make up-osrm-local
+```
+
+## Seguridad
+
+- **Escribir exige clave.** Registrar unidades o posiciones y atender alertas requiere el encabezado `X-API-Key` con el `API_KEY` de `.env`. Sin clave configurada, la API no arranca.
+- **La clave no llega al navegador.** El mapa habla con nginx, que solo deja pasar lecturas y la acción de atender una alerta, a la que añade la clave.
+- **Solo accesible desde el equipo.** La base, la API y el mapa escuchan en `127.0.0.1`. Se cambia con `BIND_IP`.
+
+```bash
+curl -X POST http://localhost:8000/posiciones \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"clave": "UNI-0001", "lat": 18.89, "lon": -96.93, "velocidad_kmh": 60}'
 ```
 
 ## Comandos

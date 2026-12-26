@@ -47,8 +47,10 @@ case "$CODIGO" in
 esac
 
 # 3. Mapa: un nginx sin archivos sigue "Up", pero responde 403
-if ! curl -fsS --max-time 5 -o /dev/null "$WEB_URL" 2>/dev/null; then
+if ! curl -fs --max-time 5 -o /dev/null "$WEB_URL"; then
   problema mapa "el mapa no carga en $WEB_URL"
+elif [ "$CODIGO" != "000" ] && ! curl -fs --max-time 5 -o /dev/null "${WEB_URL%/}/api/openapi.json"; then
+  problema mapa "el mapa carga, pero no llega a la API"
 fi
 
 # 4. Base: tamaño, particiones y unidades calladas (solo si la base responde)

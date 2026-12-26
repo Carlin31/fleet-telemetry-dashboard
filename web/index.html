@@ -46,7 +46,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const API = `${location.protocol}//${location.hostname}:8000`;
+    const API = '/api';   // nginx lo reenvía a la API (ver default.conf.template)
     const INTERVALO_MS = 5000;
     const LIMITE_KMH = 80;          // mismo valor que VELOCIDAD_MAXIMA en .env
     const MIN_SIN_REPORTE = 10;

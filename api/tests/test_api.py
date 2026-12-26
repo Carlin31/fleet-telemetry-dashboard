@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 AHORA = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
 
@@ -129,3 +131,23 @@ def test_atender_alerta_inexistente(client, conn):
     conn.respuestas = [[]]
     r = client.patch("/alertas/999/atender")
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize("clave", [None, "", "incorrecta"])
+@pytest.mark.parametrize("metodo, ruta", [
+    ("POST", "/posiciones"),
+    ("POST", "/posiciones/lote"),
+    ("POST", "/unidades"),
+    ("POST", "/unidades/lote"),
+    ("PATCH", "/alertas/1/atender"),
+])
+def test_escribir_exige_clave(client, conn, metodo, ruta, clave):
+    client.headers.pop("X-API-Key")
+    headers = {} if clave is None else {"X-API-Key": clave}
+    assert client.request(metodo, ruta, json={}, headers=headers).status_code == 401
+    assert conn.ejecutado == []  # se rechaza antes de tocar la base
+
+
+def test_leer_no_exige_clave(client):
+    client.headers.pop("X-API-Key")
+    assert client.get("/posiciones/ultimas").status_code == 200

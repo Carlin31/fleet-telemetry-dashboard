@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.db import get_conn
 from app.schemas import Alerta
+from app.seguridad import exigir_clave
 
 router = APIRouter(prefix="/alertas", tags=["alertas"])
 
@@ -21,7 +22,7 @@ def listar(
     ).fetchall()
 
 
-@router.patch("/{alerta_id}/atender", status_code=204)
+@router.patch("/{alerta_id}/atender", status_code=204, dependencies=[Depends(exigir_clave)])
 def atender(alerta_id: int, conn=Depends(get_conn)):
     fila = conn.execute(
         "UPDATE alertas SET atendida = TRUE WHERE id = %s RETURNING id", (alerta_id,)

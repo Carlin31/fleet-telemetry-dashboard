@@ -53,12 +53,13 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      API_KEY: ${API_KEY:?Falta API_KEY en .env}
       RETENCION_DIAS: ${RETENCION_DIAS:-3}
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${BIND_IP:-127.0.0.1}:${API_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/salud', timeout=4)"]
       interval: 15s
@@ -71,6 +72,7 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:8000
+      API_KEY: ${API_KEY:?Falta API_KEY en .env}
       OSRM_URL: ${OSRM_URL:-https://routing.openstreetmap.de/routed-car}
       OSRM_PAUSA_S: ${OSRM_PAUSA_S:-1.1}
       CACHE_RUTAS: /srv/cache/rutas.json
@@ -83,8 +85,10 @@ services:
   web:
     build: ./web
     restart: unless-stopped
+    environment:
+      API_KEY: ${API_KEY:?Falta API_KEY en .env}
     ports:
-      - "${WEB_PORT:-8088}:80"
+      - "${BIND_IP:-127.0.0.1}:${WEB_PORT:-8088}:80"
 
 volumes:
   pgdata:

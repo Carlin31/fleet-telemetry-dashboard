@@ -1,7 +1,11 @@
 """Pruebas sin base de datos: se sustituye get_conn por una conexión falsa
 que devuelve respuestas preparadas y registra el SQL ejecutado."""
+import os
+
 import pytest
 from fastapi.testclient import TestClient
+
+os.environ["API_KEY"] = "clave-de-prueba"  # antes de importar la app
 
 from app.db import get_conn
 from app.main import app
@@ -37,5 +41,5 @@ def conn():
 def client(conn):
     app.dependency_overrides[get_conn] = lambda: conn
     # Sin "with": no se ejecuta el lifespan, así que no se abre el pool real
-    yield TestClient(app)
+    yield TestClient(app, headers={"X-API-Key": "clave-de-prueba"})
     app.dependency_overrides.clear()

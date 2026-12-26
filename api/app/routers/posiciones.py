@@ -11,6 +11,7 @@ from app.schemas import (
     PosicionIn,
     UltimaPosicion,
 )
+from app.seguridad import exigir_clave
 
 router = APIRouter(prefix="/posiciones", tags=["posiciones"])
 
@@ -54,7 +55,7 @@ def _alerta_velocidad(conn, unidad_id: int, ts: datetime | None, p: PosicionIn):
     )
 
 
-@router.post("", response_model=PosicionCreada, status_code=201)
+@router.post("", response_model=PosicionCreada, status_code=201, dependencies=[Depends(exigir_clave)])
 def registrar(p: PosicionIn, conn=Depends(get_conn)):
     if not _en_ventana(p):
         raise HTTPException(422, "Fecha fuera del periodo que se conserva")
@@ -78,7 +79,7 @@ def registrar(p: PosicionIn, conn=Depends(get_conn)):
     return {"id": nueva["id"], "ts": nueva["ts"], "alerta_velocidad": exceso}
 
 
-@router.post("/lote", response_model=LoteResultado, status_code=201)
+@router.post("/lote", response_model=LoteResultado, status_code=201, dependencies=[Depends(exigir_clave)])
 def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
     """Hasta 1000 posiciones en una sola petición y un solo INSERT."""
     claves = sorted({p.clave for p in lote.posiciones})

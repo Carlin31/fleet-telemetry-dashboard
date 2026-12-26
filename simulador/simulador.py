@@ -14,6 +14,7 @@ from rutas import CacheRutas, ClienteOSRM, Recorrido, SinRuta, adelgazar, distan
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
 # Servidor público de FOSSGIS (máx. 1 petición/s). Para un OSRM propio: http://osrm:5000
+API_KEY = os.environ["API_KEY"]
 OSRM_URL = os.getenv("OSRM_URL", "https://routing.openstreetmap.de/routed-car")
 OSRM_PAUSA_S = float(os.getenv("OSRM_PAUSA_S", "1.1"))
 CACHE_RUTAS = os.getenv("CACHE_RUTAS", str(Path(__file__).with_name("cache") / "rutas.json"))
@@ -164,6 +165,7 @@ def main():
 
     flota = crear_flota(cfg)
     sesion = requests.Session()
+    sesion.headers["X-API-Key"] = API_KEY
     registrar_flota(sesion, flota)
 
     while True:

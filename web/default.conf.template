@@ -1,0 +1,25 @@
+# nginx reemplaza ${API_KEY} al arrancar el contenedor. La clave nunca llega al navegador.
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # Con el DNS de Docker y una variable, nginx encuentra la API aunque cambie de IP
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api http://api:8000;
+
+    # Marcar una alerta como atendida: la única escritura que permite el mapa
+    location ~ ^/api/alertas/[0-9]+/atender$ {
+        limit_except PATCH { deny all; }
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_set_header X-API-Key "${API_KEY}";
+        proxy_pass $api;
+    }
+
+    # Todo lo demás, solo lectura y sin clave
+    location /api/ {
+        limit_except GET { deny all; }
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_set_header X-API-Key "";
+        proxy_pass $api;
+    }
+}

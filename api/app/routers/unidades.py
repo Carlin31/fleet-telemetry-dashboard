@@ -5,11 +5,12 @@ from psycopg.errors import UniqueViolation
 
 from app.db import get_conn
 from app.schemas import LoteUnidades, Unidad, UnidadIn
+from app.seguridad import exigir_clave
 
 router = APIRouter(prefix="/unidades", tags=["unidades"])
 
 
-@router.post("/lote", status_code=201)
+@router.post("/lote", status_code=201, dependencies=[Depends(exigir_clave)])
 def crear_lote(lote: LoteUnidades, conn=Depends(get_conn)):
     """Alta masiva; las claves que ya existen se ignoran."""
     filas = conn.execute(
@@ -29,7 +30,7 @@ def listar(conn=Depends(get_conn)):
     ).fetchall()
 
 
-@router.post("", response_model=Unidad, status_code=201)
+@router.post("", response_model=Unidad, status_code=201, dependencies=[Depends(exigir_clave)])
 def crear(u: UnidadIn, conn=Depends(get_conn)):
     try:
         return conn.execute(
