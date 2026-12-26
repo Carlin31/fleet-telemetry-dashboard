@@ -53,7 +53,7 @@ class Unidad:
             "lat": round(lat, 6),
             "lon": round(lon, 6),
             "velocidad_kmh": round(velocidad, 1),
-            "rumbo": round(rumbo, 1),
+            "rumbo": round(rumbo, 1) % 360,  # 359.97 se redondea a 360, que es 0
         }
 
 
@@ -178,6 +178,8 @@ def main():
                 r = sesion.post(f"{API_URL}/posiciones/lote", json={"posiciones": lote}, timeout=30)
                 if r.status_code >= 400:
                     print(f"[sim] API respondió {r.status_code}: {r.text[:300]}", flush=True)
+                elif r.json().get("invalidas"):
+                    print(f"[sim] posiciones rechazadas: {r.json()['invalidas'][:3]}", flush=True)
                 elif r.json().get("desconocidas"):
                     print(f"[sim] claves desconocidas: {r.json()['desconocidas'][:10]}", flush=True)
             except requests.RequestException as e:

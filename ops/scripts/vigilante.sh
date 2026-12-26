@@ -46,6 +46,12 @@ case "$CODIGO" in
        docker compose restart api > /dev/null 2>&1 ;;
 esac
 
+# Datos rechazados: no tiran nada, así que solo se notan revisando los logs
+RECHAZOS=$(docker compose logs --since 5m api 2>/dev/null | grep -cE 'posiciones inválidas|" 422 ')
+if [ "$RECHAZOS" -gt 0 ]; then
+  problema rechazos "la API rechazó datos $RECHAZOS veces en 5 min; revisa: docker compose logs api"
+fi
+
 # 3. Mapa: un nginx sin archivos sigue "Up", pero responde 403
 if ! curl -fs --max-time 5 -o /dev/null "$WEB_URL"; then
   problema mapa "el mapa no carga en $WEB_URL"

@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Any
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 
 class UnidadIn(BaseModel):
@@ -21,9 +22,14 @@ class PosicionIn(BaseModel):
     clave: str
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    velocidad_kmh: float | None = Field(default=None, ge=0)
-    rumbo: float | None = Field(default=None, ge=0, lt=360)
+    velocidad_kmh: float | None = Field(default=None, ge=0, le=300)
+    rumbo: float | None = Field(default=None, ge=0, le=360)
     ts: AwareDatetime | None = None  # con zona horaria; si falta, la base usa now()
+
+    @field_validator("rumbo")
+    @classmethod
+    def norte_es_cero(cls, v: float | None) -> float | None:
+        return 0.0 if v == 360 else v   # hay equipos que reportan el norte como 360
 
 
 class PosicionCreada(BaseModel):
@@ -33,13 +39,26 @@ class PosicionCreada(BaseModel):
 
 
 class LotePosiciones(BaseModel):
-    posiciones: list[PosicionIn] = Field(min_length=1, max_length=1000)
+    # Cada posición se valida por separado en la ruta: si se validaran aquí, un solo dato
+    # malo haría rechazar el lote completo
+    posiciones: list[Any] = Field(
+        min_length=1,
+        max_length=1000,
+        json_schema_extra={"items": {"$ref": "#/components/schemas/PosicionIn"}},
+    )
+
+
+class PosicionInvalida(BaseModel):
+    indice: int
+    clave: str | None
+    motivo: str
 
 
 class LoteResultado(BaseModel):
     insertadas: int
     excesos_velocidad: int
     desconocidas: list[str]  # claves que no existen o están inactivas
+    invalidas: list[PosicionInvalida]
     fuera_de_ventana: int  # más viejas que la retención o con fecha futura
 
 

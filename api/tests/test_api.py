@@ -71,10 +71,39 @@ def test_lote_inserta_validas_y_reporta_desconocidas(client, conn):
     ]})
     assert r.status_code == 201
     assert r.json() == {"insertadas": 2, "excesos_velocidad": 0, "desconocidas": ["UNI-9999"],
-                        "fuera_de_ventana": 0}
+                        "invalidas": [], "fuera_de_ventana": 0}
     inserts = [p for sql, p in conn.ejecutado if "INSERT INTO posiciones" in sql]
     assert len(inserts) == 1            # un solo INSERT para todo el lote
     assert inserts[0][0] == [1, 2]      # ids de unidad en orden
+
+
+def test_una_posicion_mala_no_tumba_el_lote(client, conn):
+    conn.respuestas = [[{"id": i, "clave": f"UNI-{i:04d}"} for i in range(200)]]
+    lote = [_pos(f"UNI-{i:04d}") for i in range(200)]
+    lote[118]["rumbo"] = 400
+    r = client.post("/posiciones/lote", json={"posiciones": lote})
+    assert r.status_code == 201
+    assert r.json()["insertadas"] == 199
+    assert [(m["indice"], m["clave"]) for m in r.json()["invalidas"]] == [(118, "UNI-0118")]
+
+
+@pytest.mark.parametrize("dato", [
+    {"velocidad_kmh": 123456},   # no cabe en la columna: tumbaría el INSERT completo
+    {"lat": None},
+    {"ts": "2026-12-26T12:00:00"},   # sin zona horaria
+])
+def test_lote_con_todo_invalido_se_rechaza(client, conn, dato):
+    r = client.post("/posiciones/lote", json={"posiciones": [_pos("UNI-0001") | dato, "basura"]})
+    assert r.status_code == 422
+    assert conn.ejecutado == []
+
+
+def test_rumbo_360_se_guarda_como_0(client, conn):
+    conn.respuestas = [[{"id": 1, "clave": "UNI-0001"}]]
+    r = client.post("/posiciones/lote", json={"posiciones": [_pos("UNI-0001") | {"rumbo": 360}]})
+    assert r.json()["insertadas"] == 1
+    insert = next(p for sql, p in conn.ejecutado if "INSERT INTO posiciones" in sql)
+    assert insert[5] == [0.0]
 
 
 def test_lote_descarta_fechas_fuera_de_ventana(client, conn):

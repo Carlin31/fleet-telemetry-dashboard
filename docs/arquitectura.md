@@ -66,6 +66,7 @@
 - **Archivos dentro de las imágenes y no montados desde la carpeta:** en Docker Desktop con WSL, los contenedores pueden arrancar antes que la distribución donde está el proyecto y encontrar vacías las carpetas montadas. Ver [el incidente](incidentes/2026-12-24_mapa-vacio-tras-reinicio.md). A cambio, un cambio en `web/` necesita `make up` para verse.
 
 - **El mapa pasa por nginx y no llama directo a la API:** así la clave se queda en el servidor y ya no hace falta CORS abierto a cualquier sitio.
+- **Cada posición del lote se valida por separado:** una posición mala se rechaza y se informa, y las demás se guardan. Ver [el incidente](incidentes/2026-12-26_una-unidad-tumba-el-lote.md).
 - **Resumen diario para los reportes:** el detalle se borra a los pocos días, así que los indicadores se guardan aparte. Power BI lee mil filas por día en lugar de millones. Un día nunca se borra si su resumen no está cerrado.
 - **Kilómetros con filtro:** solo se suman tramos entre reportes separados por 2 minutos o menos y a una velocidad posible (hasta 250 km/h). Así, un equipo que se apaga o salta de lugar no infla el recorrido.
 

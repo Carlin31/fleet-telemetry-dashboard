@@ -1,7 +1,9 @@
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import ValidationError
 
 from app.db import get_conn
 from app.schemas import (
@@ -14,6 +16,7 @@ from app.schemas import (
 from app.seguridad import exigir_clave
 
 router = APIRouter(prefix="/posiciones", tags=["posiciones"])
+log = logging.getLogger("uvicorn.error")
 
 VELOCIDAD_MAXIMA = float(os.getenv("VELOCIDAD_MAXIMA", "80"))
 RETENCION = timedelta(days=int(os.getenv("RETENCION_DIAS", "3")))
@@ -27,6 +30,23 @@ def _en_ventana(p: PosicionIn) -> bool:
         return True
     ahora = datetime.now(timezone.utc)
     return ahora - RETENCION <= p.ts <= ahora + ADELANTO_MAXIMO
+
+
+def _separar(datos: list) -> tuple[list[PosicionIn], list[dict]]:
+    """Valida una por una: las correctas se guardan aunque otras vengan mal."""
+    buenas, malas = [], []
+    for i, dato in enumerate(datos):
+        try:
+            buenas.append(PosicionIn.model_validate(dato))
+        except ValidationError as e:
+            error = e.errors()[0]
+            clave = dato.get("clave") if isinstance(dato, dict) else None
+            malas.append({
+                "indice": i,
+                "clave": str(clave)[:20] if clave is not None else None,
+                "motivo": f"{'.'.join(map(str, error['loc']))}: {error['msg']}",
+            })
+    return buenas, malas
 
 
 def _es_exceso(p: PosicionIn) -> bool:
@@ -81,15 +101,23 @@ def registrar(p: PosicionIn, conn=Depends(get_conn)):
 
 @router.post("/lote", response_model=LoteResultado, status_code=201, dependencies=[Depends(exigir_clave)])
 def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
-    """Hasta 1000 posiciones en una sola petición y un solo INSERT."""
-    claves = sorted({p.clave for p in lote.posiciones})
+    """Hasta 1000 posiciones en una sola petición y un solo INSERT. Las que vienen mal
+    se devuelven en `invalidas`, sin afectar a las demás."""
+    recibidas, invalidas = _separar(lote.posiciones)
+    if invalidas:
+        log.warning("posiciones inválidas: %d de %d; primera: %s",
+                    len(invalidas), len(lote.posiciones), invalidas[0])
+    if not recibidas:
+        raise HTTPException(422, "Ninguna posición del lote es válida")
+
+    claves = sorted({p.clave for p in recibidas})
     ids = {
         f["clave"]: f["id"]
         for f in conn.execute(
             "SELECT id, clave FROM unidades WHERE clave = ANY(%s) AND activa", (claves,)
         ).fetchall()
     }
-    conocidas = [p for p in lote.posiciones if p.clave in ids]
+    conocidas = [p for p in recibidas if p.clave in ids]
     validas = [p for p in conocidas if _en_ventana(p)]
 
     if validas:
@@ -116,6 +144,7 @@ def registrar_lote(lote: LotePosiciones, conn=Depends(get_conn)):
         "insertadas": len(validas),
         "excesos_velocidad": len(excesos),
         "desconocidas": [c for c in claves if c not in ids],
+        "invalidas": invalidas,
         "fuera_de_ventana": len(conocidas) - len(validas),
     }
 
